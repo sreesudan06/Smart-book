@@ -1,6 +1,6 @@
 import Head from 'next/head';
-import Script from 'next/script';
 import { useEffect } from 'react';
+import 'leaflet/dist/leaflet.css';
 import '../styles/globals.css';
 import { AuthProvider } from '../context/AuthContext';
 
@@ -30,11 +30,6 @@ export default function App({ Component, pageProps }) {
         <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
         <title>FAREXO – Ride Comparison</title>
       </Head>
-      {/* Google Maps Places API — loaded async per best-practices */}
-      <Script
-        src={`https://maps.googleapis.com/maps/api/js?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY || ''}&libraries=places,marker&loading=async`}
-        strategy="afterInteractive"
-      />
       <Component {...pageProps} />
     </AuthProvider>
   );

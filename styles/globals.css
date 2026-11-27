@@ -2161,3 +2161,78 @@ img { max-width: 100%; display: block; }
   font-size: 15px;
 }
 .search-form__swap-btn:hover { background: var(--color-bg); color: var(--color-text); }
+
+/* ── Place suggestions (OpenStreetMap) ── */
+.search-form__input-row { position: relative; }
+/* static so the list lines up with the whole input row, not just the text box */
+.place-input { position: static; flex: 1; min-width: 0; display: flex; align-items: center; }
+.place-input .search-form__input { width: 100%; }
+.place-input__spinner {
+  position: absolute; right: 96px; width: 14px; height: 14px;
+  border: 2px solid var(--color-border); border-top-color: var(--color-accent);
+  border-radius: 50%; animation: place-spin 0.7s linear infinite;
+}
+@keyframes place-spin { to { transform: rotate(360deg); } }
+.place-input__list {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+  z-index: 1200; list-style: none; margin: 0; padding: 4px 0;
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
+  max-height: 320px; overflow-y: auto;
+}
+.place-input__item {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 9px 14px; cursor: pointer;
+}
+.place-input__item--active { background: var(--color-bg); }
+.place-input__title { font-size: 14px; font-weight: 600; color: var(--color-text); }
+.place-input__subtitle { font-size: 12px; color: var(--color-text-muted); }
+.place-input__empty { padding: 10px 14px; font-size: 13px; color: var(--color-text-muted); }
+.place-input__credit {
+  padding: 4px 14px 2px; font-size: 10px; color: var(--color-text-muted);
+  text-align: right; border-top: 1px solid var(--color-border); margin-top: 4px;
+}
+.map-picker__search-wrap .place-input__spinner { right: 14px; }
+.map-picker__search-wrap .search-form__input {
+  padding: 14px 16px; border: none; border-radius: var(--radius-md);
+  font-size: 16px; background: var(--color-surface); box-shadow: var(--shadow-lg);
+}
+
+/* ── Leaflet map picker ── */
+.map-picker__map { z-index: 0; }
+.map-picker__search-wrap { z-index: 20; }
+.map-picker__leaflet { position: absolute; inset: 0; }
+.map-picker__pin {
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -100%);
+  font-size: 34px; line-height: 1; z-index: 500; pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgba(0,0,0,0.35));
+}
+.map-picker__map .map-picker__locate-btn { bottom: 24px; z-index: 500; }
+.map-picker__error {
+  font-size: 13px; color: #c2410c; background: #fff7ed;
+  border: 1px solid #fed7aa; border-radius: var(--radius-sm);
+  padding: 8px 12px; margin-bottom: 10px;
+}
+.map-picker__confirm:disabled { opacity: 0.5; cursor: wait; }
+
+/* ── Route map on results ── */
+.route-map {
+  position: relative; max-width: 720px; margin: 0 auto 14px;
+  border-radius: var(--radius-md); overflow: hidden;
+  border: 1px solid var(--color-border); box-shadow: var(--shadow-sm);
+}
+.route-map__canvas { height: 240px; width: 100%; z-index: 0; }
+.route-map__info {
+  position: absolute; left: 10px; bottom: 10px; z-index: 500;
+  background: var(--color-surface); color: var(--color-text);
+  font-size: 12px; font-weight: 700; padding: 4px 10px;
+  border-radius: var(--radius-full); box-shadow: var(--shadow-sm);
+}
+.route-map__pin span {
+  display: flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 50%;
+  color: #fff; font-size: 13px; font-weight: 800;
+  border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}
+.route-map__pin { background: none; border: none; }

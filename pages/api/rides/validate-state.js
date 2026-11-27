@@ -6,29 +6,19 @@ import { haversineKm, INTERCITY_KM } from '../../../lib/fareEngine';
 // are allowed as long as one end is in the home state.
 const CROSS_BORDER_MAX_KM = INTERCITY_KM;
 
+/**
+ * State name for coordinates, from OpenStreetMap Nominatim (no key needed).
+ * Nominatim asks for an identifying User-Agent and at most ~1 request/second.
+ */
 async function geocodeLatLng(lat, lng) {
-  const key = process.env.GOOGLE_MAPS_SERVER_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
-  if (!key) throw new Error('Google Maps API key not configured');
-
-  const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${key}`;
-  const res = await fetch(url);
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=5&accept-language=en&lat=${lat}&lon=${lng}`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'FAREXO/1.0 (ride fare comparison)' },
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) throw new Error(`Reverse geocoding failed: ${res.status}`);
   const data = await res.json();
-
-  if (data.status !== 'OK' || !data.results?.length) {
-    throw new Error(`Geocoding failed: ${data.status}`);
-  }
-
-  let stateName = null;
-  for (const result of data.results) {
-    for (const comp of result.address_components || []) {
-      if (comp.types.includes('administrative_area_level_1')) {
-        stateName = comp.long_name;
-        break;
-      }
-    }
-    if (stateName) break;
-  }
-  return stateName;
+  return data?.address?.state || data?.address?.territory || null;
 }
 
 function normalizeState(s) {
@@ -77,10 +67,9 @@ export default async function handler(req, res) {
 
   let fromState, toState;
   try {
-    [fromState, toState] = await Promise.all([
-      geocodeLatLng(fromLat, fromLng),
-      geocodeLatLng(toLat, toLng),
-    ]);
+    // One after the other — Nominatim allows about one request per second
+    fromState = await geocodeLatLng(fromLat, fromLng);
+    toState = await geocodeLatLng(toLat, toLng);
   } catch {
     // Don't block the search just because state lookup failed
     return res.status(200).json({

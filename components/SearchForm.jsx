@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useGeolocation, usePlacesAutocomplete, geocodeAddress, reverseGeocode } from '../hooks/useAppHooks';
+import { useGeolocation } from '../hooks/useAppHooks';
+import { geocodeAddress, reverseGeocode } from '../lib/geo';
 import MapPicker from './MapPicker';
+import PlaceInput from './PlaceInput';
 
 /**
  * SearchForm – "Page 1" of the PWA.
@@ -23,48 +25,20 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
   // Set once the user has chosen or typed a pickup, so GPS never overwrites it
   const pickupTouched = useRef(Boolean(initialPickup));
   const [formError, setFormError] = useState('');
-  const [mapsReady, setMapsReady] = useState(false);
 
   // Map picker state: null | 'pickup' | 'dropoff'
   const [mapPickerFor, setMapPickerFor] = useState(null);
 
-  const pickupRef = useRef(null);
-  const dropoffRef = useRef(null);
+  function selectPickup(place) {
+    pickupTouched.current = true;
+    setPickup(place);
+    setPickupText(place.address);
+  }
 
-  // Detect Google Maps script loaded
-  useEffect(() => {
-    if (window.google?.maps?.places) {
-      setMapsReady(true);
-      return;
-    }
-    const interval = setInterval(() => {
-      if (window.google?.maps?.places) {
-        setMapsReady(true);
-        clearInterval(interval);
-      }
-    }, 500);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Attach Places Autocomplete (re-runs when mapsReady flips to true)
-  usePlacesAutocomplete(
-    pickupRef,
-    useCallback((place) => {
-      pickupTouched.current = true;
-      setPickup(place);
-      setPickupText(place.address);
-    }, []),
-    mapsReady
-  );
-
-  usePlacesAutocomplete(
-    dropoffRef,
-    useCallback((place) => {
-      setDropoff(place);
-      setDropoffText(place.address);
-    }, []),
-    mapsReady
-  );
+  function selectDropoff(place) {
+    setDropoff(place);
+    setDropoffText(place.address);
+  }
 
   // "Use current location" button: let GPS overwrite the pickup again
   function handleUseLocation() {
@@ -78,7 +52,6 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
     if (!geoCoords || pickupTouched.current) return;
     setPickup({ address: 'Current location', lat: geoCoords.lat, lng: geoCoords.lng });
     setPickupText('📍 Current location');
-    if (!mapsReady) return;
     let cancelled = false;
     reverseGeocode(geoCoords.lat, geoCoords.lng).then(addr => {
       if (cancelled || !addr || pickupTouched.current) return;
@@ -86,18 +59,18 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
       setPickupText(addr);
     });
     return () => { cancelled = true; };
-  }, [geoCoords, mapsReady]);
+  }, [geoCoords]);
 
   // Typing invalidates the previously selected coordinates, so the search
   // can never run on an old place while showing new text
-  function handlePickupInput(e) {
+  function handlePickupInput(text) {
     pickupTouched.current = true;
-    setPickupText(e.target.value);
+    setPickupText(text);
     setPickup(EMPTY_PLACE);
   }
 
-  function handleDropoffInput(e) {
-    setDropoffText(e.target.value);
+  function handleDropoffInput(text) {
+    setDropoffText(text);
     setDropoff(EMPTY_PLACE);
   }
 
@@ -157,14 +130,8 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
 
   // Map picker confirm handlers
   function handleMapConfirm(place) {
-    if (mapPickerFor === 'pickup') {
-      pickupTouched.current = true;
-      setPickup(place);
-      setPickupText(place.address);
-    } else if (mapPickerFor === 'dropoff') {
-      setDropoff(place);
-      setDropoffText(place.address);
-    }
+    if (mapPickerFor === 'pickup') selectPickup(place);
+    else if (mapPickerFor === 'dropoff') selectDropoff(place);
     setMapPickerFor(null);
   }
 
@@ -240,15 +207,13 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
             </label>
             <div className="search-form__input-row">
               <span className="search-form__input-icon">📍</span>
-              <input
+              <PlaceInput
                 id="pickup-input"
-                ref={pickupRef}
-                type="text"
-                className="search-form__input"
                 placeholder={geoLoading ? 'Detecting location…' : 'Enter pickup location'}
                 value={pickupText}
-                onChange={handlePickupInput}
-                autoComplete="off"
+                onTextChange={handlePickupInput}
+                onSelect={selectPickup}
+                near={geoCoords}
               />
               <button
                 type="button"
@@ -292,15 +257,13 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
             </label>
             <div className="search-form__input-row">
               <span className="search-form__input-icon">📍</span>
-              <input
+              <PlaceInput
                 id="dropoff-input"
-                ref={dropoffRef}
-                type="text"
-                className="search-form__input"
                 placeholder="Enter drop-off location"
                 value={dropoffText}
-                onChange={handleDropoffInput}
-                autoComplete="off"
+                onTextChange={handleDropoffInput}
+                onSelect={selectDropoff}
+                near={pickup.lat ? pickup : geoCoords}
               />
               <button
                 type="button"
@@ -324,11 +287,6 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
             </div>
           )}
 
-          {!mapsReady && (
-            <div className="search-form__notice">
-              💡 Google Maps is loading. You can also type coordinates manually.
-            </div>
-          )}
 
           <button type="submit" className="search-form__submit">
             Search Rides

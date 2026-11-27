@@ -7,6 +7,8 @@ import { ProviderCard, VehicleRow, SkeletonVehicleRow } from '../components/Prov
 
 // Load SearchForm without SSR (uses Google Maps)
 const SearchForm = dynamic(() => import('../components/SearchForm'), { ssr: false });
+// Leaflet needs `window`, so render the map only in the browser
+const RouteMap = dynamic(() => import('../components/RouteMap'), { ssr: false });
 
 const PROVIDERS = ['uber', 'ola', 'rapido', 'nammayatri'];
 
@@ -93,9 +95,9 @@ export default function DashboardPage() {
     }
 
     if (valData.error) {
-      // Server error (e.g. Firestore permissions) — don't pretend it's a location problem
-      setStateError(`Could not check this trip: ${valData.error}`);
-      return;
+      // Server error (e.g. Firestore permissions): the home-state rule is a soft
+      // check, so say what went wrong but still show fares
+      valData = { valid: true, warning: `Couldn't check your home state (${valData.error}). Showing fares anyway.` };
     }
     if (valData.warning) setSearchWarning(valData.warning);
 
@@ -275,6 +277,8 @@ export default function DashboardPage() {
                 <span className="dash-route-to">{routeData.dropoff.address}</span>
               </div>
             </div>
+
+            <RouteMap pickup={routeData.pickup} dropoff={routeData.dropoff} />
 
             {searchWarning && (
               <div className="dash-state-hint" role="status">⚠️ {searchWarning}</div>
