@@ -2236,3 +2236,53 @@ img { max-width: 100%; display: block; }
   border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.4);
 }
 .route-map__pin { background: none; border: none; }
+
+/* ── Ride confirmation (dashboard banner + history) ── */
+.ride-pending {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin: 0 auto 16px;
+  max-width: 560px;
+}
+.ride-pending__q { margin: 0 0 10px; font-size: 14px; color: var(--color-text); line-height: 1.45; }
+.ride-pending__est { color: #6b7280; font-size: 13px; }
+.ride-confirm__row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.ride-confirm__fare { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #6b7280; }
+.ride-confirm__fare-input {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: #fff; border: 1px solid #d1d5db; border-radius: 8px; padding: 0 8px;
+  font-size: 14px; color: var(--color-text);
+}
+.ride-confirm__fare-input input {
+  width: 90px; border: 0; outline: none; padding: 7px 0; font-size: 14px; background: transparent;
+}
+.ride-confirm__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ride-confirm__actions button {
+  border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+  border: 1px solid transparent;
+}
+.ride-confirm__actions button:disabled { opacity: 0.6; cursor: default; }
+.ride-confirm__yes { background: #16a34a; color: #fff; }
+.ride-confirm__actions .ride-confirm__no { background: #fff; color: #b91c1c; border-color: #fecaca; }
+.ride-confirm__later { background: transparent; color: #6b7280; }
+.ride-confirm__error { margin-top: 8px; font-size: 12px; color: #dc2626; }
+.ride-confirm--compact { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e5e7eb; }
+.ride-confirm--compact .ride-confirm__actions button { padding: 6px 10px; font-size: 12px; }
+
+.history-tabs--status { margin-bottom: 10px; }
+.history-tab__count {
+  display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px;
+  border-radius: 9px; background: #f59e0b; color: #fff; font-size: 11px; line-height: 18px;
+}
+.history-summary {
+  background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px;
+  padding: 10px 14px; margin-bottom: 14px; font-size: 14px; color: var(--color-text);
+}
+.history-summary__note { color: #6b7280; font-size: 12px; }
+.history-item__est { color: #9ca3af; font-weight: 400; font-size: 12px; }
+.history-link-btn {
+  background: none; border: 0; padding: 0; margin-top: 6px;
+  color: #2563eb; font-size: 13px; cursor: pointer; text-decoration: underline;
+}

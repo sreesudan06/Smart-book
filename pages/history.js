@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useAuth } from '../context/AuthContext';
+import RideConfirm from '../components/RideConfirm';
+import { updateRideStatus } from '../lib/rideStatus';
 
 const PROVIDER_TABS = [
   { id: 'all', label: 'All' },
@@ -19,8 +21,21 @@ const PROVIDER_TEXT = {
 
 const MAX_AUTO_LOAD = 300;
 
-// Every log entry is a tap on "Book" — we can't see whether the ride was completed
-const STATUS_LABELS = { initiated: 'Opened in app' };
+// A ride is logged when "Book" opens the provider app ('initiated'); the user
+// then confirms whether they took it.
+const STATUS_LABELS = {
+  initiated: 'Not confirmed',
+  completed: 'Completed',
+  cancelled: 'Not booked',
+};
+
+const STATUS_TABS = [
+  { id: 'taken', label: 'Rides taken' },
+  { id: 'initiated', label: 'Needs confirming' },
+  { id: 'all', label: 'Everything' },
+];
+
+const fmtINR = n => '₹' + Math.round(n).toLocaleString('en-IN');
 
 function formatDate(ts) {
   if (!ts) return '—';
@@ -40,6 +55,7 @@ export default function HistoryPage() {
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('all');
+  const [statusTab, setStatusTab] = useState('taken');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
 
@@ -59,6 +75,7 @@ export default function HistoryPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
 
       setRides(prev => append ? [...prev, ...data.rides] : data.rides);
       setLastTimestamp(data.lastTimestamp);
@@ -85,8 +102,21 @@ export default function HistoryPage() {
     fetchRides({ append: true, startAfter: lastTimestamp });
   };
 
-  // Client-side filter by provider tab and date range
+  const handleAnswer = useCallback(async (rideId, status, actualFare) => {
+    const updated = await updateRideStatus(user, rideId, status, actualFare);
+    setRides(prev => prev.map(r => (r.id === rideId ? { ...r, ...updated } : r)));
+  }, [user]);
+
+  const isUnconfirmed = r => r.status === 'initiated' || !r.status;
+  const matchesStatus = (r) => {
+    if (statusTab === 'taken') return r.status === 'completed';
+    if (statusTab === 'initiated') return isUnconfirmed(r);
+    return true;
+  };
+
+  // Client-side filter by status, provider tab and date range
   const filtered = rides.filter(r => {
+    if (!matchesStatus(r)) return false;
     if (activeTab !== 'all' && r.provider !== activeTab) return false;
     if (!r.timestamp) return true;
     const ts = new Date(r.timestamp);
@@ -97,7 +127,12 @@ export default function HistoryPage() {
 
   // Filters only see rides already loaded. When a filter is on and there are
   // too few matches, keep loading older pages (up to a cap) so matches aren't missed.
-  const filterActive = activeTab !== 'all' || Boolean(dateFrom) || Boolean(dateTo);
+  const filterActive = statusTab !== 'all' || activeTab !== 'all' || Boolean(dateFrom) || Boolean(dateTo);
+
+  const unconfirmed = rides.filter(isUnconfirmed).length;
+  const taken = filtered.filter(r => r.status === 'completed');
+  const spent = taken.reduce((sum, r) => sum + (r.actualFare || r.fareRaw || 0), 0);
+  const anyGuessed = taken.some(r => !r.actualFare);
   useEffect(() => {
     if (!filterActive || !hasMore || loading || loadingMore) return;
     if (filtered.length >= 10 || rides.length >= MAX_AUTO_LOAD) return;
@@ -116,6 +151,24 @@ export default function HistoryPage() {
 
       <main className="history-main">
         <h1 className="history-title">Ride History</h1>
+
+        {/* Status filter */}
+        <div className="history-tabs history-tabs--status" role="tablist">
+          {STATUS_TABS.map(tab => (
+            <button
+              key={tab.id}
+              role="tab"
+              aria-selected={statusTab === tab.id}
+              className={`history-tab${statusTab === tab.id ? ' history-tab--active' : ''}`}
+              onClick={() => setStatusTab(tab.id)}
+            >
+              {tab.label}
+              {tab.id === 'initiated' && unconfirmed > 0 && (
+                <span className="history-tab__count">{unconfirmed}</span>
+              )}
+            </button>
+          ))}
+        </div>
 
         {/* Provider filter tabs */}
         <div className="history-tabs" role="tablist">
@@ -149,6 +202,16 @@ export default function HistoryPage() {
 
         {error && <div className="dash-state-error">{error}</div>}
 
+        {!loading && statusTab === 'taken' && taken.length > 0 && (
+          <div className="history-summary">
+            <strong>{taken.length}</strong> ride{taken.length === 1 ? '' : 's'} ·{' '}
+            <strong>{fmtINR(spent)}</strong> spent
+            {anyGuessed && (
+              <span className="history-summary__note"> (estimates used where you didn&apos;t enter the fare)</span>
+            )}
+          </div>
+        )}
+
         {loading ? (
           <div className="history-skeleton">
             {[0, 1, 2].map(i => (
@@ -157,7 +220,18 @@ export default function HistoryPage() {
           </div>
         ) : filtered.length === 0 && !loadingMore ? (
           <div className="history-empty">
-            <p>No rides found{activeTab !== 'all' ? ` for ${activeTab}` : ''}.</p>
+            <p>
+              {statusTab === 'taken' ? 'No confirmed rides'
+                : statusTab === 'initiated' ? 'Nothing to confirm'
+                : 'No rides found'}
+              {activeTab !== 'all' ? ` for ${activeTab}` : ''}.
+            </p>
+            {statusTab === 'taken' && unconfirmed > 0 && (
+              <p>
+                You have {unconfirmed} ride{unconfirmed === 1 ? '' : 's'} to confirm.{' '}
+                <button className="history-link-btn" onClick={() => setStatusTab('initiated')}>Review them</button>
+              </p>
+            )}
             {filterActive && hasMore && (
               <p>Only your {rides.length} most recent rides were searched.</p>
             )}
@@ -191,9 +265,38 @@ export default function HistoryPage() {
                       <span className="history-item__to">{ride.toAddress || '—'}</span>
                     </div>
                     <div className="history-item__bottom">
-                      <span className="history-item__fare">{ride.fareEstimate || '—'}</span>
-                      <span className="history-item__date">{formatDate(ride.timestamp)}</span>
+                      <span className="history-item__fare">
+                        {ride.status === 'completed' && ride.actualFare ? (
+                          <>
+                            {fmtINR(ride.actualFare)} paid
+                            {ride.fareEstimate ? <span className="history-item__est"> · est. {ride.fareEstimate}</span> : null}
+                          </>
+                        ) : (
+                          <>
+                            {ride.fareEstimate || '—'}
+                            {ride.fareEstimate ? <span className="history-item__est"> est.</span> : null}
+                          </>
+                        )}
+                      </span>
+                      <span className="history-item__date">
+                        {ride.rateCity ? `${ride.rateCity} · ` : ''}{formatDate(ride.timestamp)}
+                      </span>
                     </div>
+                    {isUnconfirmed(ride) && (
+                      <RideConfirm
+                        compact
+                        ride={ride}
+                        onAnswer={(status, fare) => handleAnswer(ride.id, status, fare)}
+                      />
+                    )}
+                    {ride.status !== 'initiated' && ride.status && (
+                      <button
+                        className="history-link-btn"
+                        onClick={() => handleAnswer(ride.id, 'initiated').catch(() => {})}
+                      >
+                        Change answer
+                      </button>
+                    )}
                   </div>
                 </div>
               );

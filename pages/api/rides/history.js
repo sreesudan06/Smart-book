@@ -19,15 +19,23 @@ export default async function handler(req, res) {
   const { limit: limitQ, startAfter } = req.query;
   const pageSize = Math.min(parseInt(limitQ) || 10, 50);
 
-  const rides = await fsQuery(
-    `users/${decoded.uid}/rides`,
-    {
-      orderBy: { field: 'timestamp', desc: true },
-      limit: pageSize,
-      startAfter: startAfter || undefined,
-    },
-    idToken
-  );
+  let rides;
+  try {
+    rides = await fsQuery(
+      `users/${decoded.uid}/rides`,
+      {
+        orderBy: { field: 'timestamp', desc: true },
+        limit: pageSize,
+        startAfter: startAfter || undefined,
+      },
+      idToken
+    );
+  } catch (e) {
+    const denied = e.message.includes(' 403');
+    return res.status(502).json({
+      error: denied ? 'Database access denied — publish firestore.rules in Firebase.' : 'Could not load rides.',
+    });
+  }
 
   const lastTimestamp =
     rides.length > 0 ? rides[rides.length - 1].timestamp : null;

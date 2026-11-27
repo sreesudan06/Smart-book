@@ -10,7 +10,7 @@
  * Supported providers: uber | ola | rapido | nammayatri
  */
 import {
-  MIN_TRIP_KM, INTERCITY_KM, getRoute, buildEstimate, buildDeepLinks, getProvider,
+  MIN_TRIP_KM, INTERCITY_KM, getRoute, detectCity, buildEstimate, buildDeepLinks, getProvider,
   formatDuration, fmtINR,
 } from '../../../lib/fareEngine';
 
@@ -127,6 +127,7 @@ export default async function handler(req, res) {
     result = buildEstimate(provider, route, { pLat, pLng, pAddr, dLat, dLng, dAddr });
   }
 
+  if (result.rateCity === undefined) result.rateCity = isIntercity ? '' : detectCity(pLat, pLng).name;
   result.distanceKm = route.roadKm;
   result.durationMin = route.tripMin;
   result.distanceSource = route.source;

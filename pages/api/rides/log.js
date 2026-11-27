@@ -3,7 +3,8 @@ import { fsAdd } from '../../../lib/firestoreRest';
 
 /**
  * POST /api/rides/log
- * Saves a ride booking initiation to the user's rides subcollection.
+ * Saves a ride booking initiation (status 'initiated') to the user's rides
+ * subcollection. The user confirms later via /api/rides/update.
  */
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -19,7 +20,7 @@ export default async function handler(req, res) {
     provider, vehicleType, fareEstimate, fareRaw,
     fromAddress, fromLat, fromLng,
     toAddress, toLat, toLng,
-    deepLink, webFallback,
+    deepLink, webFallback, rateCity,
   } = req.body || {};
 
   if (!provider || !vehicleType) {
@@ -39,10 +40,15 @@ export default async function handler(req, res) {
     toLng: toLng || 0,
     deepLink: deepLink || '',
     webFallback: webFallback || '',
+    rateCity: typeof rateCity === 'string' ? rateCity.slice(0, 40) : '',
     timestamp: new Date().toISOString(),
     status: 'initiated',
   };
 
-  const added = await fsAdd(`users/${decoded.uid}/rides`, ride, idToken);
-  return res.status(201).json({ success: true, rideId: added.id, ride });
+  try {
+    const added = await fsAdd(`users/${decoded.uid}/rides`, ride, idToken);
+    return res.status(201).json({ success: true, rideId: added.id, ride });
+  } catch (e) {
+    return res.status(502).json({ error: e.message || 'Could not save ride' });
+  }
 }

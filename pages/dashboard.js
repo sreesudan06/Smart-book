@@ -4,8 +4,10 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useAuth } from '../context/AuthContext';
 import { ProviderCard, VehicleRow, SkeletonVehicleRow } from '../components/ProviderCard';
+import RideConfirm from '../components/RideConfirm';
+import { updateRideStatus, loadPendingRide, savePendingRide } from '../lib/rideStatus';
 
-// Load SearchForm without SSR (uses Google Maps)
+// Load SearchForm without SSR (uses browser-only APIs)
 const SearchForm = dynamic(() => import('../components/SearchForm'), { ssr: false });
 // Leaflet needs `window`, so render the map only in the browser
 const RouteMap = dynamic(() => import('../components/RouteMap'), { ssr: false });
@@ -29,6 +31,15 @@ export default function DashboardPage() {
   const [searchWarning, setSearchWarning] = useState('');
   const [lastSearch, setLastSearch] = useState(null);
   const [view, setView] = useState('sorted'); // 'sorted' | 'provider'
+  // Last ride opened in a provider app, waiting for "did you take it?"
+  const [pendingRide, setPendingRide] = useState(null);
+
+  useEffect(() => { setPendingRide(loadPendingRide()); }, []);
+
+  const setPending = useCallback((p) => {
+    setPendingRide(p);
+    savePendingRide(p);
+  }, []);
 
   // Redirect to onboarding if homeState missing
   useEffect(() => {
@@ -139,13 +150,14 @@ export default function DashboardPage() {
     if (allFail) setAllFailed(true);
   }, [user, userData, router, fetchProvider]);
 
-  // Logs the tap in the background — never delays opening the provider app
+  // Logs the tap in the background — never delays opening the provider app.
+  // The ride is saved as 'initiated'; the banner then asks if it was taken.
   const handleBook = useCallback((vehicle) => {
     if (!routeData || !user) return;
     (async () => {
     try {
       const token = await user.getIdToken();
-      await fetch('/api/rides/log', {
+      const res = await fetch('/api/rides/log', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -161,12 +173,32 @@ export default function DashboardPage() {
           toLng: routeData.dropoff.lng,
           deepLink: vehicle.deepLink,
           webFallback: vehicle.webFallback,
+          rateCity: vehicle.rateCity || '',
         }),
       });
-      showToast('Ride logged ✓');
-    } catch { /* non-critical */ }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.rideId) throw new Error(data.error || 'log failed');
+      setPending({
+        id: data.rideId,
+        providerName: vehicle.providerName || data.ride?.provider || '',
+        vehicleType: vehicle.type,
+        fareEstimate: vehicle.fare,
+        fareRaw: vehicle.fareRaw,
+        toAddress: routeData.dropoff.address,
+        at: Date.now(),
+      });
+    } catch {
+      showToast("Couldn't save this ride to your history");
+    }
     })();
-  }, [routeData, user, showToast]);
+  }, [routeData, user, showToast, setPending]);
+
+  const handleConfirm = useCallback(async (status, actualFare) => {
+    if (!pendingRide) return;
+    await updateRideStatus(user, pendingRide.id, status, actualFare);
+    setPending(null);
+    showToast(status === 'completed' ? 'Saved to your ride history ✓' : 'Marked as not booked');
+  }, [pendingRide, user, setPending, showToast]);
 
   const handleRetry = useCallback(() => {
     if (routeData) handleSearch(routeData);
@@ -191,7 +223,8 @@ export default function DashboardPage() {
       if (st.loading) loadingAny = true;
       if (!st.data) continue;
       if (!summary && st.data.distanceKm) {
-        summary = `${st.data.distanceKm} km${st.data.isIntercity ? ' (outstation)' : ''}`;
+        summary = `${st.data.distanceKm} km${st.data.isIntercity ? ' (outstation)' : ''}`
+          + (st.data.rateCity ? ` in ${st.data.rateCity}` : '');
       }
       for (const v of st.data.vehicles || []) {
         all.push({
@@ -199,6 +232,7 @@ export default function DashboardPage() {
           providerId: pid,
           providerName: st.data.providerName,
           providerColor: st.data.color,
+          rateCity: st.data.rateCity || '',
         });
       }
     }
@@ -242,6 +276,22 @@ export default function DashboardPage() {
       </header>
 
       <main className="dash-main">
+        {pendingRide && (
+          <section className="ride-pending" aria-label="Confirm your last ride">
+            <p className="ride-pending__q">
+              Did you take the <strong>{pendingRide.providerName} {pendingRide.vehicleType}</strong>
+              {pendingRide.toAddress ? <> to <strong>{pendingRide.toAddress.split(',')[0]}</strong></> : null}?
+              <span className="ride-pending__est"> Estimated {pendingRide.fareEstimate}</span>
+            </p>
+            <RideConfirm
+              key={pendingRide.id}
+              ride={pendingRide}
+              onAnswer={handleConfirm}
+              onLater={() => setPending(null)}
+            />
+          </section>
+        )}
+
         {/* ── Search section ── */}
         {!routeData && (
           <div className="dash-search-wrap">
@@ -342,7 +392,12 @@ export default function DashboardPage() {
                         ...state,
                         data: {
                           ...state.data,
-                          vehicles: state.data.vehicles.map(v => ({ ...v, providerId: pid })),
+                          vehicles: state.data.vehicles.map(v => ({
+                            ...v,
+                            providerId: pid,
+                            providerName: state.data.providerName,
+                            rateCity: state.data.rateCity || '',
+                          })),
                         },
                       }
                     : state;
