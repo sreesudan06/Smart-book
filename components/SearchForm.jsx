@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useGeolocation, usePlacesAutocomplete, geocodeAddress } from '../hooks/useAppHooks';
+import { useGeolocation, usePlacesAutocomplete, geocodeAddress, reverseGeocode } from '../hooks/useAppHooks';
 import MapPicker from './MapPicker';
 
 /**
@@ -9,14 +9,19 @@ import MapPicker from './MapPicker';
  * that opens a full-screen interactive map for precision location selection.
  * On submit, fires onSearch({ pickup, dropoff }) with coords + address.
  */
-export default function SearchForm({ onSearch }) {
+const EMPTY_PLACE = { address: '', lat: null, lng: null };
+
+export default function SearchForm({ onSearch, initialPickup, initialDropoff }) {
   const { user, userData, signOut } = useAuth();
   const { coords: geoCoords, loading: geoLoading } = useGeolocation();
 
-  const [pickup, setPickup] = useState({ address: '', lat: null, lng: null });
-  const [dropoff, setDropoff] = useState({ address: '', lat: null, lng: null });
-  const [pickupText, setPickupText] = useState('');
-  const [dropoffText, setDropoffText] = useState('');
+  // Restore the previous search when coming back via "Edit search"
+  const [pickup, setPickup] = useState(initialPickup || EMPTY_PLACE);
+  const [dropoff, setDropoff] = useState(initialDropoff || EMPTY_PLACE);
+  const [pickupText, setPickupText] = useState(initialPickup?.address || '');
+  const [dropoffText, setDropoffText] = useState(initialDropoff?.address || '');
+  // Set once the user has chosen or typed a pickup, so GPS never overwrites it
+  const pickupTouched = useRef(Boolean(initialPickup));
   const [formError, setFormError] = useState('');
   const [mapsReady, setMapsReady] = useState(false);
 
@@ -45,6 +50,7 @@ export default function SearchForm({ onSearch }) {
   usePlacesAutocomplete(
     pickupRef,
     useCallback((place) => {
+      pickupTouched.current = true;
       setPickup(place);
       setPickupText(place.address);
     }, []),
@@ -60,13 +66,42 @@ export default function SearchForm({ onSearch }) {
     mapsReady
   );
 
-  // Pre-fill pickup with GPS coords label
+  // Pre-fill pickup with the GPS position, using a real address rather than
+  // the literal "Current Location" (which ends up in history and deep links)
   useEffect(() => {
-    if (geoCoords && !pickup.lat) {
-      setPickup({ address: 'Current Location', lat: geoCoords.lat, lng: geoCoords.lng });
-      setPickupText('📍 Current Location');
-    }
-  }, [geoCoords, pickup.lat]);
+    if (!geoCoords || pickupTouched.current) return;
+    setPickup({ address: 'Current location', lat: geoCoords.lat, lng: geoCoords.lng });
+    setPickupText('📍 Current location');
+    if (!mapsReady) return;
+    let cancelled = false;
+    reverseGeocode(geoCoords.lat, geoCoords.lng).then(addr => {
+      if (cancelled || !addr || pickupTouched.current) return;
+      setPickup({ address: addr, lat: geoCoords.lat, lng: geoCoords.lng });
+      setPickupText(addr);
+    });
+    return () => { cancelled = true; };
+  }, [geoCoords, mapsReady]);
+
+  // Typing invalidates the previously selected coordinates, so the search
+  // can never run on an old place while showing new text
+  function handlePickupInput(e) {
+    pickupTouched.current = true;
+    setPickupText(e.target.value);
+    setPickup(EMPTY_PLACE);
+  }
+
+  function handleDropoffInput(e) {
+    setDropoffText(e.target.value);
+    setDropoff(EMPTY_PLACE);
+  }
+
+  function handleSwap() {
+    pickupTouched.current = true;
+    setPickup(dropoff);
+    setDropoff(pickup);
+    setPickupText(dropoffText);
+    setDropoffText(pickupText);
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -103,12 +138,21 @@ export default function SearchForm({ onSearch }) {
       return;
     }
 
+    if (
+      Math.abs(resolvedPickup.lat - resolvedDropoff.lat) < 0.0005 &&
+      Math.abs(resolvedPickup.lng - resolvedDropoff.lng) < 0.0005
+    ) {
+      setFormError('Pickup and drop-off are the same place.');
+      return;
+    }
+
     onSearch({ pickup: resolvedPickup, dropoff: resolvedDropoff });
   }
 
   // Map picker confirm handlers
   function handleMapConfirm(place) {
     if (mapPickerFor === 'pickup') {
+      pickupTouched.current = true;
       setPickup(place);
       setPickupText(place.address);
     } else if (mapPickerFor === 'dropoff') {
@@ -197,7 +241,7 @@ export default function SearchForm({ onSearch }) {
                 className="search-form__input"
                 placeholder={geoLoading ? 'Detecting location…' : 'Enter pickup location'}
                 value={pickupText}
-                onChange={(e) => setPickupText(e.target.value)}
+                onChange={handlePickupInput}
                 autoComplete="off"
               />
               <button
@@ -214,7 +258,15 @@ export default function SearchForm({ onSearch }) {
 
           <div className="search-form__connector">
             <div className="search-form__connector-line" />
-            <div className="search-form__connector-dot">↓</div>
+            <button
+              type="button"
+              className="search-form__connector-dot search-form__swap-btn"
+              onClick={handleSwap}
+              title="Swap pickup and drop-off"
+              aria-label="Swap pickup and drop-off"
+            >
+              ⇅
+            </button>
             <div className="search-form__connector-line" />
           </div>
 
@@ -231,7 +283,7 @@ export default function SearchForm({ onSearch }) {
                 className="search-form__input"
                 placeholder="Enter drop-off location"
                 value={dropoffText}
-                onChange={(e) => setDropoffText(e.target.value)}
+                onChange={handleDropoffInput}
                 autoComplete="off"
               />
               <button

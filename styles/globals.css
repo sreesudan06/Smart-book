@@ -2086,3 +2086,78 @@ img { max-width: 100%; display: block; }
   to   { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
 
+
+/* ── Combined sorted results ── */
+.dash-estimate-note {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin: 0 auto 12px;
+  max-width: 720px;
+  text-align: center;
+  line-height: 1.5;
+}
+.dash-view-toggle {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+.dash-view-btn {
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dash-view-btn--active {
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+  border-color: var(--color-primary);
+}
+.sorted-list {
+  max-width: 720px;
+  margin: 0 auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.pc-provider-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--pc-color, #6b7280);
+  vertical-align: 1px;
+}
+.pc-badges { display: flex; gap: 4px; margin-top: 2px; }
+.pc-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.pc-badge--cheapest { background: #dcfce7; color: #166534; }
+.pc-badge--fastest { background: #dbeafe; color: #1e40af; }
+.pc-vehicle-price { display: flex; flex-direction: column; align-items: flex-end; }
+.pc-fare-note { font-size: 10px; color: var(--color-text-muted); }
+
+.search-form__swap-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  cursor: pointer;
+  font-size: 15px;
+}
+.search-form__swap-btn:hover { background: var(--color-bg); color: var(--color-text); }

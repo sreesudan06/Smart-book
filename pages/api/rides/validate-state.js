@@ -1,5 +1,10 @@
-﻿import { verifyToken } from '../../../lib/verifyToken';
+import { verifyToken } from '../../../lib/verifyToken';
 import { fsGet } from '../../../lib/firestoreRest';
+import { haversineKm, INTERCITY_KM } from '../../../lib/fareEngine';
+
+// Short trips that cross a state border (Delhi → Gurgaon, Chandigarh → Mohali)
+// are allowed as long as one end is in the home state.
+const CROSS_BORDER_MAX_KM = INTERCITY_KM;
 
 async function geocodeLatLng(lat, lng) {
   const key = process.env.GOOGLE_MAPS_SERVER_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
@@ -66,10 +71,10 @@ export default async function handler(req, res) {
       geocodeLatLng(toLat, toLng),
     ]);
   } catch {
+    // Don't block the search just because state lookup failed
     return res.status(200).json({
-      valid: false,
-      reason: 'geocode_failed',
-      message: 'Could not verify location state. Please check your internet connection and retry.',
+      valid: true,
+      warning: 'Could not verify the state for this trip. Showing fares anyway.',
     });
   }
 
@@ -79,10 +84,15 @@ export default async function handler(req, res) {
 
   if (!fromNorm || !toNorm) {
     return res.status(200).json({
-      valid: false,
-      reason: 'geocode_failed',
-      message: 'Could not determine the state for one or both locations. Please retry.',
+      valid: true,
+      warning: 'Could not verify the state for this trip. Showing fares anyway.',
     });
+  }
+
+  const straightKm = haversineKm(Number(fromLat), Number(fromLng), Number(toLat), Number(toLng));
+  const touchesHome = fromNorm === homeNorm || toNorm === homeNorm;
+  if (fromNorm !== toNorm && touchesHome && straightKm <= CROSS_BORDER_MAX_KM) {
+    return res.status(200).json({ valid: true, crossBorder: true, fromState, toState, homeState });
   }
 
   if (fromNorm !== homeNorm || toNorm !== homeNorm) {

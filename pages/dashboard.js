@@ -1,9 +1,9 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useAuth } from '../context/AuthContext';
-import { ProviderCard } from '../components/ProviderCard';
+import { ProviderCard, VehicleRow, SkeletonVehicleRow } from '../components/ProviderCard';
 
 // Load SearchForm without SSR (uses Google Maps)
 const SearchForm = dynamic(() => import('../components/SearchForm'), { ssr: false });
@@ -24,6 +24,9 @@ export default function DashboardPage() {
   const [searching, setSearching] = useState(false);
   const [allFailed, setAllFailed] = useState(false);
   const [toast, setToast] = useState('');
+  const [searchWarning, setSearchWarning] = useState('');
+  const [lastSearch, setLastSearch] = useState(null);
+  const [view, setView] = useState('sorted'); // 'sorted' | 'provider'
 
   // Redirect to onboarding if homeState missing
   useEffect(() => {
@@ -66,20 +69,30 @@ export default function DashboardPage() {
     setSearching(true);
     setRouteData(null);
 
-    const token = await user.getIdToken();
+    setSearchWarning('');
+    setLastSearch({ pickup, dropoff });
 
-    // State validation
-    const valRes = await fetch('/api/rides/validate-state', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({
-        fromLat: pickup.lat, fromLng: pickup.lng,
-        toLat: dropoff.lat, toLng: dropoff.lng,
-      }),
-    });
-    const valData = await valRes.json();
+    let token, valData;
+    try {
+      token = await user.getIdToken();
+      // State validation
+      const valRes = await fetch('/api/rides/validate-state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          fromLat: pickup.lat, fromLng: pickup.lng,
+          toLat: dropoff.lat, toLng: dropoff.lng,
+        }),
+      });
+      valData = await valRes.json();
+    } catch {
+      setStateError('Could not reach the server. Check your connection and try again.');
+      return;
+    } finally {
+      setSearching(false);
+    }
 
-    setSearching(false);
+    if (valData.warning) setSearchWarning(valData.warning);
 
     if (!valData.valid) {
       if (valData.reason === 'no_home_state') {
@@ -119,10 +132,12 @@ export default function DashboardPage() {
     if (allFail) setAllFailed(true);
   }, [user, userData, router, fetchProvider]);
 
-  const handleBook = useCallback(async (vehicle) => {
+  // Logs the tap in the background — never delays opening the provider app
+  const handleBook = useCallback((vehicle) => {
     if (!routeData || !user) return;
-    const token = await user.getIdToken();
+    (async () => {
     try {
+      const token = await user.getIdToken();
       await fetch('/api/rides/log', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -143,6 +158,7 @@ export default function DashboardPage() {
       });
       showToast('Ride logged ✓');
     } catch { /* non-critical */ }
+    })();
   }, [routeData, user, showToast]);
 
   const handleRetry = useCallback(() => {
@@ -153,8 +169,48 @@ export default function DashboardPage() {
     setRouteData(null);
     setStateError('');
     setAllFailed(false);
+    setSearchWarning('');
     setProviderStates(INITIAL_PROVIDER_STATE);
   }, []);
+
+  // ── Combined, price-sorted list across all providers ──
+  const { sortedVehicles, anyLoading, tripSummary } = useMemo(() => {
+    const all = [];
+    let loadingAny = false;
+    let summary = '';
+    for (const pid of PROVIDERS) {
+      const st = providerStates[pid];
+      if (!st || st.skipped) continue;
+      if (st.loading) loadingAny = true;
+      if (!st.data) continue;
+      if (!summary && st.data.distanceKm) {
+        summary = `${st.data.distanceKm} km${st.data.isIntercity ? ' (outstation)' : ''}`;
+      }
+      for (const v of st.data.vehicles || []) {
+        all.push({
+          ...v,
+          providerId: pid,
+          providerName: st.data.providerName,
+          providerColor: st.data.color,
+        });
+      }
+    }
+    all.sort((a, b) => a.fareRaw - b.fareRaw);
+
+    if (all.length) {
+      const cheapest = all[0].fareRaw;
+      const times = all.map(v => v.trip_minutes).filter(Boolean);
+      const fastest = Math.min(...times);
+      // Only call something "fastest" when trip times actually differ
+      const timesDiffer = times.some(t => t !== fastest);
+      all.forEach(v => {
+        v.badges = [];
+        if (v.fareRaw === cheapest) v.badges.push('Cheapest');
+        if (timesDiffer && v.trip_minutes === fastest) v.badges.push('Fastest');
+      });
+    }
+    return { sortedVehicles: all, anyLoading: loadingAny, tripSummary: summary };
+  }, [providerStates]);
 
   if (authLoading) {
     return (
@@ -195,7 +251,11 @@ export default function DashboardPage() {
             {searching && (
               <div className="dash-validating">Validating locations…</div>
             )}
-            <SearchForm onSearch={handleSearch} />
+            <SearchForm
+              onSearch={handleSearch}
+              initialPickup={lastSearch?.pickup}
+              initialDropoff={lastSearch?.dropoff}
+            />
           </div>
         )}
 
@@ -211,10 +271,56 @@ export default function DashboardPage() {
               </div>
             </div>
 
+            {searchWarning && (
+              <div className="dash-state-hint" role="status">⚠️ {searchWarning}</div>
+            )}
+            <p className="dash-estimate-note">
+              Prices are estimates based on typical rate cards{tripSummary ? ` for ${tripSummary}` : ''}.
+              They don't include surge, tolls or night charges — the final fare is shown in the provider's app.
+            </p>
+
+            {!allFailed && (
+              <div className="dash-view-toggle" role="tablist">
+                <button
+                  role="tab"
+                  aria-selected={view === 'sorted'}
+                  className={`dash-view-btn${view === 'sorted' ? ' dash-view-btn--active' : ''}`}
+                  onClick={() => setView('sorted')}
+                >
+                  Cheapest first
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={view === 'provider'}
+                  className={`dash-view-btn${view === 'provider' ? ' dash-view-btn--active' : ''}`}
+                  onClick={() => setView('provider')}
+                >
+                  By provider
+                </button>
+              </div>
+            )}
+
             {allFailed ? (
               <div className="dash-all-failed">
                 <p>All providers failed to respond.</p>
                 <button onClick={handleRetry} className="auth-btn-primary">Retry</button>
+              </div>
+            ) : view === 'sorted' ? (
+              <div className="sorted-list">
+                {sortedVehicles.map(v => (
+                  <VehicleRow
+                    key={`${v.providerId}-${v.type}`}
+                    vehicle={v}
+                    onBook={handleBook}
+                    providerLabel={v.providerName}
+                    providerColor={v.providerColor}
+                    badges={v.badges}
+                  />
+                ))}
+                {anyLoading && [0, 1].map(i => <SkeletonVehicleRow key={`sk-${i}`} />)}
+                {!anyLoading && sortedVehicles.length === 0 && (
+                  <div className="provider-card__error">No rides available for this trip.</div>
+                )}
               </div>
             ) : (
               <div className="provider-grid">

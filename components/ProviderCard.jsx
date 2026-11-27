@@ -9,7 +9,16 @@ const PROVIDER_LOGOS = {
   nammayatri: { bg: '#5B21B6', text: '#fff', label: 'NY' },
 };
 
-function SkeletonVehicleRow() {
+// True for light backgrounds (e.g. Rapido yellow) that need dark text
+function isLight(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 160;
+}
+
+export function SkeletonVehicleRow() {
   return (
     <div className="pc-vehicle-row pc-vehicle-row--skeleton">
       <div className="pc-skel pc-skel--icon shimmer" />
@@ -23,15 +32,20 @@ function SkeletonVehicleRow() {
   );
 }
 
-function VehicleRow({ vehicle, onBook }) {
-  const handleBook = useCallback(async () => {
-    await onBook(vehicle);
-    if (!vehicle.deepLink) return;
+export function VehicleRow({ vehicle, onBook, providerLabel, providerColor, badges = [] }) {
+  const handleBook = useCallback(() => {
+    // Logging runs in the background; open the provider app immediately
+    onBook(vehicle);
+    if (!vehicle.deepLink && !vehicle.webFallback) return;
+    if (!vehicle.deepLink) {
+      window.location.href = vehicle.webFallback;
+      return;
+    }
     // Smart redirect: try native app, fallback to web after 1.5s
     window.location.href = vehicle.deepLink;
     setTimeout(() => {
-      if (!document.hidden) {
-        window.location.href = vehicle.webFallback || vehicle.deepLink;
+      if (!document.hidden && vehicle.webFallback) {
+        window.location.href = vehicle.webFallback;
       }
     }, 1500);
   }, [vehicle, onBook]);
@@ -40,21 +54,39 @@ function VehicleRow({ vehicle, onBook }) {
     <div className="pc-vehicle-row">
       <span className="pc-vehicle-icon" aria-hidden="true">{vehicle.icon}</span>
       <div className="pc-vehicle-info">
-        <span className="pc-vehicle-type">{vehicle.type}</span>
-        <span className="pc-vehicle-eta">{vehicle.eta_text}</span>
+        <span className="pc-vehicle-type">
+          {providerLabel && (
+            <span
+              className="pc-provider-tag"
+              style={{ '--pc-color': providerColor, color: isLight(providerColor) ? '#111' : '#fff' }}
+            >
+              {providerLabel}
+            </span>
+          )}
+          {vehicle.type}
+        </span>
+        <span className="pc-vehicle-eta" title="Estimated time from pickup to drop-off">
+          {vehicle.trip_text ? `${vehicle.trip_text} trip` : ''}
+        </span>
+        {badges.length > 0 && (
+          <span className="pc-badges">
+            {badges.map(b => (
+              <span key={b} className={`pc-badge pc-badge--${b.toLowerCase()}`}>{b}</span>
+            ))}
+          </span>
+        )}
       </div>
       <div className="pc-vehicle-price">
-        {vehicle.fallback ? (
-          <span className="pc-fare-app">See in app</span>
-        ) : (
-          <span className="pc-fare">{vehicle.fare}</span>
-        )}
+        <span className="pc-fare">
+          {vehicle.isEstimated ? '~' : ''}{vehicle.fare}
+        </span>
+        {vehicle.isEstimated && <span className="pc-fare-note">estimate</span>}
       </div>
       <button
         className="pc-book-btn"
         onClick={handleBook}
         disabled={!vehicle.deepLink && !vehicle.webFallback}
-        title={!vehicle.deepLink && !vehicle.webFallback ? 'Location data missing — cannot open app' : `Book ${vehicle.type}`}
+        title={!vehicle.deepLink && !vehicle.webFallback ? 'Location data missing — cannot open app' : `Open ${vehicle.type} in the provider app`}
       >
         Book
       </button>
@@ -87,6 +119,11 @@ export function ProviderCard({ providerId, state, pickup, dropoff, onBook }) {
         {!loading && error && (
           <div className="provider-card__error">
             <span>⚠️ {error}</span>
+          </div>
+        )}
+        {!loading && data?.notice && (
+          <div className="provider-card__error">
+            <span>{data.notice}</span>
           </div>
         )}
         {!loading && data?.vehicles?.map(v => (

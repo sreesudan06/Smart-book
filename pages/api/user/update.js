@@ -1,6 +1,7 @@
 import { verifyToken } from '../../../lib/verifyToken';
 import { fsSet } from '../../../lib/firestoreRest';
 
+const KNOWN_PROVIDERS = ['uber', 'ola', 'rapido', 'nammayatri'];
 const ALLOWED_FIELDS = ['displayName', 'phoneNumber', 'homeState', 'preferredProviders'];
 
 /**
@@ -23,6 +24,16 @@ export default async function handler(req, res) {
     if (req.body && req.body[field] !== undefined) {
       updates[field] = req.body[field];
     }
+  }
+
+  if (updates.preferredProviders !== undefined) {
+    const list = Array.isArray(updates.preferredProviders)
+      ? [...new Set(updates.preferredProviders.filter(p => KNOWN_PROVIDERS.includes(p)))]
+      : [];
+    if (list.length === 0) {
+      return res.status(400).json({ error: 'Select at least one provider' });
+    }
+    updates.preferredProviders = list;
   }
 
   if (Object.keys(updates).length === 0) {

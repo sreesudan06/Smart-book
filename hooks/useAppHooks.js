@@ -140,3 +140,19 @@ export function geocodeAddress(text) {
     );
   });
 }
+
+/**
+ * reverseGeocode – turn coords into a readable address.
+ * Resolves to the formatted address string, or null.
+ */
+export function reverseGeocode(lat, lng) {
+  return new Promise((resolve) => {
+    if (!window.google?.maps?.Geocoder) {
+      resolve(null);
+      return;
+    }
+    new window.google.maps.Geocoder().geocode({ location: { lat, lng } }, (results, status) => {
+      resolve(status === 'OK' && results?.[0] ? results[0].formatted_address : null);
+    });
+  });
+}

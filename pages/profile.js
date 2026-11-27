@@ -76,9 +76,17 @@ export default function ProfilePage() {
   }, []);
 
   const toggleProvider = (id) => {
-    setPreferredProviders(prev =>
-      prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]
-    );
+    setPreferredProviders(prev => {
+      if (prev.includes(id)) {
+        // Keep at least one provider, otherwise every search fails
+        if (prev.length === 1) {
+          showToast('Keep at least one provider selected');
+          return prev;
+        }
+        return prev.filter(p => p !== id);
+      }
+      return [...prev, id];
+    });
   };
 
   const handleSave = async (e) => {

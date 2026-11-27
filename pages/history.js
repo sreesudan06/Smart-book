@@ -17,6 +17,11 @@ const PROVIDER_TEXT = {
   uber: '#fff', ola: '#fff', rapido: '#111', nammayatri: '#fff',
 };
 
+const MAX_AUTO_LOAD = 300;
+
+// Every log entry is a tap on "Book" — we can't see whether the ride was completed
+const STATUS_LABELS = { initiated: 'Opened in app' };
+
 function formatDate(ts) {
   if (!ts) return '—';
   return new Date(ts).toLocaleString('en-IN', {
@@ -90,6 +95,15 @@ export default function HistoryPage() {
     return true;
   });
 
+  // Filters only see rides already loaded. When a filter is on and there are
+  // too few matches, keep loading older pages (up to a cap) so matches aren't missed.
+  const filterActive = activeTab !== 'all' || Boolean(dateFrom) || Boolean(dateTo);
+  useEffect(() => {
+    if (!filterActive || !hasMore || loading || loadingMore) return;
+    if (filtered.length >= 10 || rides.length >= MAX_AUTO_LOAD) return;
+    fetchRides({ append: true, startAfter: lastTimestamp });
+  }, [filterActive, hasMore, loading, loadingMore, filtered.length, rides.length, lastTimestamp, fetchRides]);
+
   return (
     <div className="history-page">
       <header className="dash-header">
@@ -141,9 +155,12 @@ export default function HistoryPage() {
               <div key={i} className="history-skeleton-item shimmer" />
             ))}
           </div>
-        ) : filtered.length === 0 ? (
+        ) : filtered.length === 0 && !loadingMore ? (
           <div className="history-empty">
             <p>No rides found{activeTab !== 'all' ? ` for ${activeTab}` : ''}.</p>
+            {filterActive && hasMore && (
+              <p>Only your {rides.length} most recent rides were searched.</p>
+            )}
           </div>
         ) : (
           <div className="history-timeline">
@@ -165,7 +182,7 @@ export default function HistoryPage() {
                       <span
                         className={`history-item__status history-item__status--${ride.status}`}
                       >
-                        {ride.status}
+                        {STATUS_LABELS[ride.status] || ride.status}
                       </span>
                     </div>
                     <div className="history-item__route">
