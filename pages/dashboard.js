@@ -84,7 +84,7 @@ export default function DashboardPage() {
           toLat: dropoff.lat, toLng: dropoff.lng,
         }),
       });
-      valData = await valRes.json();
+      valData = await valRes.json().catch(() => ({ error: `server error (${valRes.status})` }));
     } catch {
       setStateError('Could not reach the server. Check your connection and try again.');
       return;
@@ -92,6 +92,11 @@ export default function DashboardPage() {
       setSearching(false);
     }
 
+    if (valData.error) {
+      // Server error (e.g. Firestore permissions) — don't pretend it's a location problem
+      setStateError(`Could not check this trip: ${valData.error}`);
+      return;
+    }
     if (valData.warning) setSearchWarning(valData.warning);
 
     if (!valData.valid) {

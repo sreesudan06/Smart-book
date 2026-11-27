@@ -13,7 +13,7 @@ const EMPTY_PLACE = { address: '', lat: null, lng: null };
 
 export default function SearchForm({ onSearch, initialPickup, initialDropoff }) {
   const { user, userData, signOut } = useAuth();
-  const { coords: geoCoords, loading: geoLoading } = useGeolocation();
+  const { coords: geoCoords, loading: geoLoading, error: geoError, request: requestLocation } = useGeolocation();
 
   // Restore the previous search when coming back via "Edit search"
   const [pickup, setPickup] = useState(initialPickup || EMPTY_PLACE);
@@ -65,6 +65,12 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
     }, []),
     mapsReady
   );
+
+  // "Use current location" button: let GPS overwrite the pickup again
+  function handleUseLocation() {
+    pickupTouched.current = false;
+    requestLocation();
+  }
 
   // Pre-fill pickup with the GPS position, using a real address rather than
   // the literal "Current Location" (which ends up in history and deep links)
@@ -247,6 +253,16 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
               <button
                 type="button"
                 className="search-form__map-btn"
+                onClick={handleUseLocation}
+                disabled={geoLoading}
+                title="Use my current location"
+                aria-label="Use my current location"
+              >
+                {geoLoading ? '…' : '🎯'}
+              </button>
+              <button
+                type="button"
+                className="search-form__map-btn"
                 onClick={() => setMapPickerFor('pickup')}
                 title="Pick on map"
                 aria-label="Pick pickup location on map"
@@ -297,6 +313,10 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
               </button>
             </div>
           </div>
+
+          {geoError && !pickup.lat && (
+            <div className="search-form__notice" role="status">📍 {geoError}</div>
+          )}
 
           {formError && (
             <div className="search-form__error" role="alert">

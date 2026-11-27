@@ -1,16 +1,10 @@
-import React, { useState } from 'react';
-import { useRouter } from 'next/router';
-import {
-  createUserWithEmailAndPassword,
-  updateProfile,
-  signInWithPopup,
-  GoogleAuthProvider,
-} from 'firebase/auth';
+import React, { useEffect, useState } from 'react';
+import { createUserWithEmailAndPassword, updateProfile, getRedirectResult } from 'firebase/auth';
 import Link from 'next/link';
 import { auth } from '../lib/firebaseClient';
+import { signInWithGoogle, completeSignIn, authErrorMessage } from '../lib/authFlow';
 
 export default function SignupPage() {
-  const router = useRouter();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -19,58 +13,48 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
 
   async function afterAuth(firebaseUser, name = '') {
-    const token = await firebaseUser.getIdToken();
-
-    await fetch('/api/auth/session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken: token }),
-    });
-
-    await fetch('/api/user/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({
-        uid: firebaseUser.uid,
-        email: firebaseUser.email,
-        displayName: name || firebaseUser.displayName || '',
-        photoURL: firebaseUser.photoURL || '',
-        phoneNumber: phone || '',
-      }),
-    });
-
-    router.push('/onboarding');
+    const userDoc = await completeSignIn(firebaseUser, { displayName: name, phoneNumber: phone });
+    // Existing Google users who already finished onboarding go straight in
+    window.location.assign(userDoc?.homeState ? '/dashboard' : '/onboarding');
   }
 
-  const handleEmailSignup = async (e) => {
+  async function run(fn) {
+    setError('');
+    setLoading(true);
+    try {
+      await fn();
+    } catch (err) {
+      setError(authErrorMessage(err, 'Sign up failed. Please try again.'));
+      setLoading(false);
+    }
+  }
+
+  // Finish a Google sign-up that fell back to the redirect flow
+  useEffect(() => {
+    getRedirectResult(auth)
+      .then(result => { if (result?.user) return run(() => afterAuth(result.user)); })
+      .catch(err => setError(authErrorMessage(err, 'Sign up failed. Please try again.')));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleEmailSignup = (e) => {
     e.preventDefault();
     if (password.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
     }
-    setError('');
-    setLoading(true);
-    try {
+    run(async () => {
       const result = await createUserWithEmailAndPassword(auth, email, password);
       await updateProfile(result.user, { displayName: fullName });
       await afterAuth(result.user, fullName);
-    } catch (err) {
-      setError(getErrorMessage(err.code));
-      setLoading(false);
-    }
+    });
   };
 
-  const handleGoogleSignup = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      const provider = new GoogleAuthProvider();
-      const result = await signInWithPopup(auth, provider);
-      await afterAuth(result.user, result.user.displayName || '');
-    } catch (err) {
-      setError(getErrorMessage(err.code));
-      setLoading(false);
-    }
+  const handleGoogleSignup = () => {
+    run(async () => {
+      const user = await signInWithGoogle();
+      if (user) await afterAuth(user, user.displayName || '');
+    });
   };
 
   return (
@@ -159,14 +143,4 @@ function GoogleIcon() {
       <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
     </svg>
   );
-}
-
-function getErrorMessage(code) {
-  const map = {
-    'auth/email-already-in-use': 'An account with this email already exists.',
-    'auth/invalid-email': 'Invalid email address.',
-    'auth/weak-password': 'Password is too weak.',
-    'auth/popup-closed-by-user': 'Sign-up popup was closed.',
-  };
-  return map[code] || 'Sign up failed. Please try again.';
 }

@@ -53,7 +53,18 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Missing coordinates' });
   }
 
-  const userDoc = await fsGet(`users/${decoded.uid}`, idToken);
+  let userDoc;
+  try {
+    userDoc = await fsGet(`users/${decoded.uid}`, idToken);
+  } catch (e) {
+    console.error('validate-state: could not read user doc:', e.message);
+    const denied = /403/.test(e.message);
+    return res.status(500).json({
+      error: denied
+        ? 'the database refused access to your profile (Firestore security rules)'
+        : 'could not load your profile',
+    });
+  }
   if (!userDoc || !userDoc.homeState) {
     return res.status(200).json({
       valid: false,

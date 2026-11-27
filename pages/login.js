@@ -1,18 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
-import {
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  GoogleAuthProvider,
-} from 'firebase/auth';
+import { signInWithEmailAndPassword, getRedirectResult } from 'firebase/auth';
 import Link from 'next/link';
 import { auth } from '../lib/firebaseClient';
+import { signInWithGoogle, completeSignIn, authErrorMessage } from '../lib/authFlow';
 
 export default function LoginPage() {
   const router = useRouter();
   const redirectTo =
     router.query.from && !String(router.query.from).startsWith('/login')
-      ? router.query.from
+      ? String(router.query.from)
       : '/dashboard';
 
   const [email, setEmail] = useState('');
@@ -20,62 +17,51 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Only allow same-site paths as a post-login destination
+  const safeRedirect = redirectTo.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/dashboard';
+
   async function afterAuth(firebaseUser) {
-    const token = await firebaseUser.getIdToken();
+    const userDoc = await completeSignIn(firebaseUser);
+    // Full navigation so middleware sees the new session cookie
+    window.location.assign(userDoc && !userDoc.homeState ? '/onboarding' : safeRedirect);
+  }
 
-    await fetch('/api/auth/session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken: token }),
-    });
-
-    await fetch('/api/user/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({
-        uid: firebaseUser.uid,
-        email: firebaseUser.email,
-        displayName: firebaseUser.displayName || '',
-        photoURL: firebaseUser.photoURL || '',
-      }),
-    });
-
-    const meRes = await fetch('/api/user/me', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const meData = await meRes.json();
-
-    if (meData.user && !meData.user.homeState) {
-      router.push('/onboarding');
-    } else {
-      router.push(redirectTo);
+  async function run(fn) {
+    setError('');
+    setLoading(true);
+    try {
+      await fn();
+    } catch (err) {
+      console.warn('Sign-in failed:', err?.code, err?.message);
+      setError(authErrorMessage(err));
+      setLoading(false);
     }
   }
 
-  const handleEmailLogin = async (e) => {
+  // Finish a Google sign-in that fell back to the redirect flow
+  useEffect(() => {
+    getRedirectResult(auth)
+      .then(result => { if (result?.user) return run(() => afterAuth(result.user)); })
+      .catch(err => {
+        console.warn('Google redirect sign-in failed:', err?.code, err?.message);
+        setError(authErrorMessage(err));
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleEmailLogin = (e) => {
     e.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
+    run(async () => {
       const result = await signInWithEmailAndPassword(auth, email, password);
       await afterAuth(result.user);
-    } catch (err) {
-      setError(getErrorMessage(err.code));
-      setLoading(false);
-    }
+    });
   };
 
-  const handleGoogleLogin = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      const provider = new GoogleAuthProvider();
-      const result = await signInWithPopup(auth, provider);
-      await afterAuth(result.user);
-    } catch (err) {
-      setError(getErrorMessage(err.code));
-      setLoading(false);
-    }
+  const handleGoogleLogin = () => {
+    run(async () => {
+      const user = await signInWithGoogle();
+      if (user) await afterAuth(user);
+    });
   };
 
   return (
@@ -141,17 +127,4 @@ function GoogleIcon() {
       <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
     </svg>
   );
-}
-
-function getErrorMessage(code) {
-  const map = {
-    'auth/user-not-found': 'No account found with this email.',
-    'auth/wrong-password': 'Incorrect password.',
-    'auth/invalid-email': 'Invalid email address.',
-    'auth/too-many-requests': 'Too many attempts. Please try again later.',
-    'auth/invalid-credential': 'Invalid email or password.',
-    'auth/user-disabled': 'This account has been disabled.',
-    'auth/popup-closed-by-user': 'Sign-in popup was closed.',
-  };
-  return map[code] || 'Sign in failed. Please try again.';
 }
