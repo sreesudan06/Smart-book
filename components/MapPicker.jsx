@@ -29,6 +29,7 @@ export default function MapPicker({ label, initial, onConfirm, onClose }) {
   const [locating, setLocating] = useState(false);
   const [locError, setLocError] = useState('');
   const [searchText, setSearchText] = useState('');
+  const [moving, setMoving] = useState(false);
 
   // Look up the address under the pin (ignores stale replies)
   const lookup = useCallback(async (lat, lng) => {
@@ -55,7 +56,9 @@ export default function MapPicker({ label, initial, onConfirm, onClose }) {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
 
+    map.on('movestart', () => setMoving(true));
     map.on('moveend', () => {
+      setMoving(false);
       const c = map.getCenter();
       setCenter({ lat: c.lat, lng: c.lng });
       lookup(c.lat, c.lng);
@@ -134,7 +137,8 @@ export default function MapPicker({ label, initial, onConfirm, onClose }) {
 
       <div className="map-picker__map">
         <div ref={mapDivRef} className="map-picker__leaflet" />
-        <div className="map-picker__pin" aria-hidden="true">📍</div>
+        <div className={`map-picker__pin${moving ? ' map-picker__pin--lifted' : ' map-picker__pin--dropped'}`} aria-hidden="true">📍</div>
+        <div className={`map-picker__pin-shadow${moving ? ' map-picker__pin-shadow--lifted' : ''}`} aria-hidden="true" />
         <button
           type="button"
           className="map-picker__locate-btn"

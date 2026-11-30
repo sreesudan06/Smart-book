@@ -66,7 +66,7 @@ export default function RouteMap({ pickup, dropoff }) {
   return (
     <div className="route-map">
       <div ref={divRef} className="route-map__canvas" />
-      {info && <div className="route-map__info">{info}</div>}
+      {info && <div className="route-map__info route-map__info--in" key={info}>{info}</div>}
     </div>
   );
 }

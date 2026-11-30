@@ -238,11 +238,11 @@ export default function HistoryPage() {
           </div>
         ) : (
           <div className="history-timeline">
-            {filtered.map(ride => {
+            {filtered.map((ride, idx) => {
               const bg = PROVIDER_COLORS[ride.provider] || '#6b7280';
               const fg = PROVIDER_TEXT[ride.provider] || '#fff';
               return (
-                <div key={ride.id} className="history-item">
+                <div key={ride.id} className="history-item" style={{ '--i': Math.min(idx, 12) }}>
                   <div className="history-item__dot" style={{ background: bg }} />
                   <div className="history-item__card">
                     <div className="history-item__top">

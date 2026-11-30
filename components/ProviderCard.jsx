@@ -1,4 +1,5 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useState } from 'react';
+import useCountUp from '../hooks/useCountUp';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 
@@ -32,8 +33,15 @@ export function SkeletonVehicleRow() {
   );
 }
 
-export function VehicleRow({ vehicle, onBook, providerLabel, providerColor, badges = [] }) {
+export function VehicleRow({ vehicle, onBook, providerLabel, providerColor, badges = [], index = 0 }) {
+  const [opening, setOpening] = useState(false);
+  const shownFare = useCountUp(vehicle.isEstimated ? vehicle.fareRaw : NaN);
+  const isCheapest = badges.includes('Cheapest');
+
   const handleBook = useCallback(() => {
+    setOpening(true);
+    setTimeout(() => setOpening(false), 2500);
+    navigator.vibrate?.(12); // light haptic tap on phones
     // Logging runs in the background; open the provider app immediately
     onBook(vehicle);
     if (!vehicle.deepLink && !vehicle.webFallback) return;
@@ -51,7 +59,10 @@ export function VehicleRow({ vehicle, onBook, providerLabel, providerColor, badg
   }, [vehicle, onBook]);
 
   return (
-    <div className="pc-vehicle-row">
+    <div
+      className={`pc-vehicle-row pc-vehicle-row--in${isCheapest ? ' pc-vehicle-row--best' : ''}`}
+      style={{ '--i': Math.min(index, 12), '--pc-color': providerColor || 'var(--color-primary)' }}
+    >
       <span className="pc-vehicle-icon" aria-hidden="true">{vehicle.icon}</span>
       <div className="pc-vehicle-info">
         <span className="pc-vehicle-type">
@@ -78,17 +89,19 @@ export function VehicleRow({ vehicle, onBook, providerLabel, providerColor, badg
       </div>
       <div className="pc-vehicle-price">
         <span className="pc-fare">
-          {vehicle.isEstimated ? '~' : ''}{vehicle.fare}
+          {vehicle.isEstimated
+            ? `~₹${shownFare.toLocaleString('en-IN')}`
+            : vehicle.fare}
         </span>
         {vehicle.isEstimated && <span className="pc-fare-note">estimate</span>}
       </div>
       <button
-        className="pc-book-btn"
+        className={`pc-book-btn${opening ? ' pc-book-btn--opening' : ''}`}
         onClick={handleBook}
         disabled={!vehicle.deepLink && !vehicle.webFallback}
         title={!vehicle.deepLink && !vehicle.webFallback ? 'Location data missing — cannot open app' : `Open ${vehicle.type} in the provider app`}
       >
-        Book
+        {opening ? 'Opening…' : 'Book'}
       </button>
     </div>
   );
@@ -100,7 +113,7 @@ export function ProviderCard({ providerId, state, pickup, dropoff, onBook }) {
   const providerName = data?.providerName || logo.label;
 
   return (
-    <div className="provider-card" style={{ '--pc-color': logo.bg }}>
+    <div className="provider-card provider-card--in" style={{ '--pc-color': logo.bg }}>
       <div className="provider-card__header">
         <div
           className="provider-card__logo"
@@ -126,8 +139,8 @@ export function ProviderCard({ providerId, state, pickup, dropoff, onBook }) {
             <span>{data.notice}</span>
           </div>
         )}
-        {!loading && data?.vehicles?.map(v => (
-          <VehicleRow key={v.type} vehicle={v} onBook={onBook} />
+        {!loading && data?.vehicles?.map((v, i) => (
+          <VehicleRow key={v.type} vehicle={v} onBook={onBook} index={i} />
         ))}
       </div>
     </div>

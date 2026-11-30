@@ -117,6 +117,7 @@ export default function PlaceInput({ id, placeholder, value, onTextChange, onSel
               role="option"
               aria-selected={i === active}
               className={`place-input__item${i === active ? ' place-input__item--active' : ''}`}
+              style={{ '--i': i }}
               onMouseDown={(e) => { e.preventDefault(); choose(s); }}
               onMouseEnter={() => setActive(i)}
             >

@@ -306,10 +306,11 @@ export default function DashboardPage() {
               </div>
             )}
             {searching && (
-              <div className="dash-validating">Validating locations…</div>
+              <div className="dash-validating"><span className="fx-dots"><i /><i /><i /></span> Checking your route…</div>
             )}
             <SearchForm
               onSearch={handleSearch}
+              busy={searching}
               initialPickup={lastSearch?.pickup}
               initialDropoff={lastSearch?.dropoff}
             />
@@ -339,7 +340,7 @@ export default function DashboardPage() {
             </p>
 
             {!allFailed && (
-              <div className="dash-view-toggle" role="tablist">
+              <div className="dash-view-toggle" role="tablist" data-view={view}>
                 <button
                   role="tab"
                   aria-selected={view === 'sorted'}
@@ -366,9 +367,10 @@ export default function DashboardPage() {
               </div>
             ) : view === 'sorted' ? (
               <div className="sorted-list">
-                {sortedVehicles.map(v => (
+                {sortedVehicles.map((v, i) => (
                   <VehicleRow
                     key={`${v.providerId}-${v.type}`}
+                    index={i}
                     vehicle={v}
                     onBook={handleBook}
                     providerLabel={v.providerName}

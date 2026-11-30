@@ -13,7 +13,8 @@ import PlaceInput from './PlaceInput';
  */
 const EMPTY_PLACE = { address: '', lat: null, lng: null };
 
-export default function SearchForm({ onSearch, initialPickup, initialDropoff }) {
+export default function SearchForm({ onSearch, initialPickup, initialDropoff, busy = false }) {
+  const [swapSpin, setSwapSpin] = useState(0);
   const { user, userData, signOut } = useAuth();
   const { coords: geoCoords, loading: geoLoading, error: geoError, request: requestLocation } = useGeolocation();
 
@@ -242,7 +243,8 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
             <button
               type="button"
               className="search-form__connector-dot search-form__swap-btn"
-              onClick={handleSwap}
+              style={{ '--spin': `${swapSpin * 180}deg` }}
+              onClick={() => { setSwapSpin(n => n + 1); handleSwap(); }}
               title="Swap pickup and drop-off"
               aria-label="Swap pickup and drop-off"
             >
@@ -288,8 +290,13 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff }) 
           )}
 
 
-          <button type="submit" className="search-form__submit">
-            Search Rides
+          <button
+            type="submit"
+            className={`search-form__submit${busy ? ' search-form__submit--busy' : ''}`}
+            disabled={busy}
+            aria-busy={busy}
+          >
+            {busy ? <><span className="fx-spinner" aria-hidden="true" /> Finding rides…</> : <>Search Rides <span className="fx-arrow" aria-hidden="true">→</span></>}
           </button>
         </form>
 

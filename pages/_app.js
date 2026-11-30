@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import 'leaflet/dist/leaflet.css';
 import '../styles/globals.css';
 import { AuthProvider } from '../context/AuthContext';
+import { installRipple } from '../lib/ripple';
 
 export default function App({ Component, pageProps }) {
   // Register Service Worker on mount
@@ -13,6 +14,9 @@ export default function App({ Component, pageProps }) {
       });
     }
   }, []);
+
+  // Press ripple on buttons across the app
+  useEffect(() => installRipple(), []);
 
   return (
     <AuthProvider>
