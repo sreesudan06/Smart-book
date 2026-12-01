@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import ThemeToggle from '../components/ThemeToggle';
 import Link from 'next/link';
 import { useAuth } from '../context/AuthContext';
 import { INDIAN_STATES } from '../lib/states';
@@ -134,6 +135,7 @@ export default function ProfilePage() {
       <header className="dash-header">
         <span className="dash-logo">🚕 FAREXO</span>
         <nav className="dash-nav">
+          <ThemeToggle className="theme-toggle--header" />
           <Link href="/dashboard" className="dash-nav-link">← Dashboard</Link>
           <Link href="/history" className="dash-nav-link">History</Link>
         </nav>

@@ -1,10 +1,6 @@
 import { verifyToken } from '../../../lib/verifyToken';
 import { fsGet } from '../../../lib/firestoreRest';
-import { haversineKm, INTERCITY_KM } from '../../../lib/fareEngine';
-
-// Short trips that cross a state border (Delhi → Gurgaon, Chandigarh → Mohali)
-// are allowed as long as one end is in the home state.
-const CROSS_BORDER_MAX_KM = INTERCITY_KM;
+// Trips that cross a state border are allowed as long as one end is in the home state.
 
 /**
  * State name for coordinates, from OpenStreetMap Nominatim (no key needed).
@@ -89,10 +85,15 @@ export default async function handler(req, res) {
     });
   }
 
-  const straightKm = haversineKm(Number(fromLat), Number(fromLng), Number(toLat), Number(toLng));
+  // A trip is allowed when it starts or ends in the home state, so trips
+  // across a border (e.g. Bengaluru -> Hosur, or an outstation trip home) work.
   const touchesHome = fromNorm === homeNorm || toNorm === homeNorm;
-  if (fromNorm !== toNorm && touchesHome && straightKm <= CROSS_BORDER_MAX_KM) {
-    return res.status(200).json({ valid: true, crossBorder: true, fromState, toState, homeState });
+  if (fromNorm !== toNorm && touchesHome) {
+    const other = fromNorm === homeNorm ? toState : fromState;
+    return res.status(200).json({
+      valid: true, crossBorder: true, fromState, toState, homeState,
+      warning: `This trip crosses into ${other}. Interstate permits or tolls may add to the fare.`,
+    });
   }
 
   if (fromNorm !== homeNorm || toNorm !== homeNorm) {
@@ -105,7 +106,7 @@ export default async function handler(req, res) {
       fromState,
       toState,
       homeState,
-      message: `Travel outside your home state (${homeState}) is not supported yet. Your ${outside.join(' and ')} ${outside.length > 1 ? 'are' : 'is'} in a different state. Outstation travel will be available soon.`,
+      message: `Trips must start or end in your home state (${homeState}). Your ${outside.join(' and ')} ${outside.length > 1 ? 'are' : 'is'} in a different state. You can change your home state in your profile.`,
     });
   }
 

@@ -93,7 +93,11 @@ export function VehicleRow({ vehicle, onBook, providerLabel, providerColor, badg
             ? `~₹${shownFare.toLocaleString('en-IN')}`
             : vehicle.fare}
         </span>
-        {vehicle.isEstimated && <span className="pc-fare-note">estimate</span>}
+        {vehicle.isEstimated && (
+          <span className="pc-fare-note" title="Likely range, including surge or night charges">
+            {vehicle.fareRange ? `${vehicle.fareRange}` : 'estimate'}
+          </span>
+        )}
       </div>
       <button
         className={`pc-book-btn${opening ? ' pc-book-btn--opening' : ''}`}

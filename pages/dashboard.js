@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import ThemeToggle from '../components/ThemeToggle';
 import { useRouter } from 'next/router';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -213,15 +214,17 @@ export default function DashboardPage() {
   }, []);
 
   // ── Combined, price-sorted list across all providers ──
-  const { sortedVehicles, anyLoading, tripSummary } = useMemo(() => {
+  const { sortedVehicles, anyLoading, tripSummary, tripCharges } = useMemo(() => {
     const all = [];
     let loadingAny = false;
     let summary = '';
+    let charges = [];
     for (const pid of PROVIDERS) {
       const st = providerStates[pid];
       if (!st || st.skipped) continue;
       if (st.loading) loadingAny = true;
       if (!st.data) continue;
+      if (!charges.length && st.data.charges?.length) charges = st.data.charges;
       if (!summary && st.data.distanceKm) {
         summary = `${st.data.distanceKm} km${st.data.isIntercity ? ' (outstation)' : ''}`
           + (st.data.rateCity ? ` in ${st.data.rateCity}` : '');
@@ -250,8 +253,47 @@ export default function DashboardPage() {
         if (timesDiffer && v.trip_minutes === fastest) v.badges.push('Fastest');
       });
     }
-    return { sortedVehicles: all, anyLoading: loadingAny, tripSummary: summary };
+    return { sortedVehicles: all, anyLoading: loadingAny, tripSummary: summary, tripCharges: charges };
   }, [providerStates]);
+
+  // Share the top results as text (native share sheet on phones, clipboard elsewhere)
+  const handleShare = useCallback(async () => {
+    if (!routeData || !sortedVehicles.length) return;
+    const short = a => (a || '').split(',')[0];
+    const lines = sortedVehicles.slice(0, 5).map((v, i) =>
+      `${i + 1}. ${v.providerName} ${v.type} — ~${v.fare}${v.trip_text ? ` (${v.trip_text})` : ''}`);
+    const text = [
+      `🚕 Ride prices: ${short(routeData.pickup.address)} → ${short(routeData.dropoff.address)}${tripSummary ? ` (${tripSummary})` : ''}`,
+      ...lines,
+      'Estimates from FAREXO',
+    ].join(String.fromCharCode(10));
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Ride price comparison', text });
+        return;
+      } catch (e) {
+        if (e?.name === 'AbortError') return; // user closed the share sheet
+        // otherwise fall through to copying
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Older browsers / insecure contexts: copy through a hidden textarea
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (!ok) { showToast("Couldn't share. Try again."); return; }
+    }
+    showToast('Comparison copied — paste it anywhere');
+  }, [routeData, sortedVehicles, tripSummary, showToast]);
+
 
   if (authLoading) {
     return (
@@ -267,6 +309,7 @@ export default function DashboardPage() {
       <header className="dash-header">
         <span className="dash-logo">🚕 FAREXO</span>
         <nav className="dash-nav">
+          <ThemeToggle className="theme-toggle--header" />
           <Link href="/history" className="dash-nav-link">History</Link>
           <Link href="/profile" className="dash-nav-link">Profile</Link>
           <button onClick={signOut} className="dash-nav-link dash-nav-link--signout">
@@ -322,6 +365,14 @@ export default function DashboardPage() {
           <div className="dash-results">
             <div className="dash-results__topbar">
               <button onClick={handleBack} className="dash-back-btn">← Edit search</button>
+              <button
+                onClick={handleShare}
+                className="dash-back-btn dash-share-btn"
+                disabled={!sortedVehicles.length}
+                aria-label="Share this comparison"
+              >
+                ↗ Share
+              </button>
               <div className="dash-route-summary">
                 <span className="dash-route-from">{routeData.pickup.address}</span>
                 <span className="dash-route-arrow">→</span>
@@ -335,9 +386,14 @@ export default function DashboardPage() {
               <div className="dash-state-hint" role="status">⚠️ {searchWarning}</div>
             )}
             <p className="dash-estimate-note">
-              Prices are estimates based on typical rate cards{tripSummary ? ` for ${tripSummary}` : ''}.
-              They don't include surge, tolls or night charges — the final fare is shown in the provider's app.
+              Estimated fares{tripSummary ? ` for ${tripSummary}` : ''}, with the likely range under each price.
+              Tolls aren&apos;t included — the final fare is shown in the provider&apos;s app.
             </p>
+            {tripCharges.length > 0 && (
+              <div className="dash-charges">
+                {tripCharges.map(c => <span key={c} className="dash-charge">{c}</span>)}
+              </div>
+            )}
 
             {!allFailed && (
               <div className="dash-view-toggle" role="tablist" data-view={view}>

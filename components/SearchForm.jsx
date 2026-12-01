@@ -4,6 +4,8 @@ import { useGeolocation } from '../hooks/useAppHooks';
 import { geocodeAddress, reverseGeocode } from '../lib/geo';
 import MapPicker from './MapPicker';
 import PlaceInput from './PlaceInput';
+import QuickPlaces from './QuickPlaces';
+import { addRecentSearch } from '../lib/places';
 
 /**
  * SearchForm – "Page 1" of the PWA.
@@ -26,6 +28,9 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff, bu
   // Set once the user has chosen or typed a pickup, so GPS never overwrites it
   const pickupTouched = useRef(Boolean(initialPickup));
   const [formError, setFormError] = useState('');
+  // Last place the user picked (for "+ Home / + Work") and a key to reload recents
+  const [lastPicked, setLastPicked] = useState(null);
+  const [recentKey, setRecentKey] = useState(0);
 
   // Map picker state: null | 'pickup' | 'dropoff'
   const [mapPickerFor, setMapPickerFor] = useState(null);
@@ -34,11 +39,26 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff, bu
     pickupTouched.current = true;
     setPickup(place);
     setPickupText(place.address);
+    setLastPicked(place);
   }
 
   function selectDropoff(place) {
     setDropoff(place);
     setDropoffText(place.address);
+    setLastPicked(place);
+  }
+
+  // Shortcut chip: fill drop-off when a pickup is already chosen, else pickup
+  function applyPlace(place) {
+    setFormError('');
+    if (pickup.lat && pickupTouched.current) selectDropoff(place);
+    else selectPickup(place);
+  }
+
+  function applyTrip(p, d) {
+    setFormError('');
+    selectPickup(p);
+    selectDropoff(d);
   }
 
   // "Use current location" button: let GPS overwrite the pickup again
@@ -126,6 +146,8 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff, bu
       return;
     }
 
+    addRecentSearch(resolvedPickup, resolvedDropoff);
+    setRecentKey(k => k + 1);
     onSearch({ pickup: resolvedPickup, dropoff: resolvedDropoff });
   }
 
@@ -278,6 +300,13 @@ export default function SearchForm({ onSearch, initialPickup, initialDropoff, bu
               </button>
             </div>
           </div>
+
+          <QuickPlaces
+            lastPicked={lastPicked}
+            onUsePlace={applyPlace}
+            onUseTrip={applyTrip}
+            refreshKey={recentKey}
+          />
 
           {geoError && !pickup.lat && (
             <div className="search-form__notice" role="status">📍 {geoError}</div>

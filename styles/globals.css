@@ -2969,3 +2969,72 @@ body:has(.map-picker-overlay) .theme-toggle--floating { display: none; }
 .dash-search-wrap .search-form-wrapper { background: transparent; }
 .dash-search-wrap .search-form-wrapper::after { display: none; }
 [data-theme="dark"] .toggle-switch--on { background: var(--gradient-brand); }
+
+/* ── Saved places & recent searches ── */
+.quick-places { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.quick-places__row { display: flex; flex-wrap: wrap; gap: 8px; }
+.quick-places__row--scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.quick-places__row--scroll::-webkit-scrollbar { display: none; }
+.quick-places__head {
+  display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint);
+}
+.qp-clear { border: 0; background: none; color: var(--color-accent); font-size: 12px; font-weight: 600; cursor: pointer; text-transform: none; letter-spacing: 0; }
+.qp-chip {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  max-width: 100%; padding: 7px 12px; border-radius: var(--radius-full); cursor: pointer;
+  font: 600 12.5px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--color-text-2); background: var(--color-surface-2);
+  border: 1.5px solid var(--color-border);
+  transition: transform 0.18s var(--ease-out), border-color 0.2s, background-color 0.2s, color 0.2s;
+}
+.qp-chip:hover { transform: translateY(-1px); border-color: var(--color-accent); color: var(--color-accent); }
+.qp-chip:active { transform: scale(0.96); }
+.qp-chip--empty { border-style: dashed; color: var(--color-text-muted); background: transparent; }
+.qp-chip--set { background: var(--color-accent-soft); border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-border)); }
+.qp-chip--trip { max-width: 260px; animation: fx-slide-in 0.3s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
+.qp-chip__x {
+  margin-left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  display: inline-grid; place-items: center; font-size: 9px;
+  color: var(--color-text-muted); background: var(--color-surface-3);
+}
+.qp-chip__x:hover { background: var(--color-danger); color: #fff; }
+.quick-places__hint { font-size: 12px; color: var(--color-accent); animation: fx-drop 0.25s var(--ease-out) both; }
+
+/* ── Fare range & charges ── */
+.pc-fare-note { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-charges { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: -4px auto 12px; }
+.dash-charge {
+  font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: var(--radius-full);
+  color: #92400E; background: #FEF3C7; border: 1px solid #FDE68A;
+  animation: fx-pop 0.35s var(--ease-spring) both;
+}
+[data-theme="dark"] .dash-charge { color: #FCD34D; background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.35); }
+
+/* ── Share ── */
+.dash-results__topbar { flex-wrap: wrap; }
+.dash-share-btn { margin-left: auto; order: 2; }
+.dash-share-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* ── Crash screen ── */
+.crash-card { text-align: center; }
+.crash-card__icon { font-size: 44px; margin-bottom: 8px; animation: fx-spin 2.4s linear infinite; display: inline-block; }
+.crash-card__actions { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.crash-card__actions .auth-btn-google { display: flex; justify-content: center; text-decoration: none; }
+
+/* Pages with a header show the toggle in the header instead of floating */
+body:has(.dash-header) .theme-toggle--floating { display: none; }
+.theme-toggle--header {
+  width: 32px; height: 32px; margin-right: 4px; box-shadow: none;
+  background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.18);
+}
+.theme-toggle--header .theme-toggle__icon { font-size: 15px; }
+.dash-nav { display: flex; align-items: center; }
+
+@media (max-width: 560px) {
+  .theme-toggle--floating { width: 38px; height: 38px; left: 10px; bottom: 10px; }
+  .theme-toggle__icon { font-size: 16px; }
+  .dash-results__topbar { gap: 8px; }
+  .dash-share-btn { order: 0; }
+  .dash-nav-link { padding: 6px 8px; }
+}

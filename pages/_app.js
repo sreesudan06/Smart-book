@@ -5,8 +5,9 @@ import '../styles/globals.css';
 import { AuthProvider } from '../context/AuthContext';
 import { installRipple } from '../lib/ripple';
 import ThemeToggle from '../components/ThemeToggle';
+import ErrorBoundary from '../components/ErrorBoundary';
 
-export default function App({ Component, pageProps }) {
+export default function App({ Component, pageProps, router }) {
   // Register Service Worker on mount
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -35,7 +36,9 @@ export default function App({ Component, pageProps }) {
         <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
         <title>FAREXO – Ride Comparison</title>
       </Head>
-      <Component {...pageProps} />
+      <ErrorBoundary resetKey={router?.asPath}>
+        <Component {...pageProps} />
+      </ErrorBoundary>
       <ThemeToggle className="theme-toggle--floating" />
     </AuthProvider>
   );
