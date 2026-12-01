@@ -1,24 +1,29 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useAuth } from '../context/AuthContext';
-
-const INDIAN_STATES = [
-  'Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam',
-  'Bihar', 'Chandigarh', 'Chhattisgarh',
-  'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Goa', 'Gujarat',
-  'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka',
-  'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur',
-  'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab',
-  'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
-  'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
-];
+import { INDIAN_STATES } from '../lib/states';
+import { getThemePref, setThemePref, onThemeChange } from '../lib/theme';
 
 const ALL_PROVIDERS = [
-  { id: 'uber', label: 'Uber' },
-  { id: 'ola', label: 'Ola' },
-  { id: 'rapido', label: 'Rapido' },
-  { id: 'nammayatri', label: 'Namma Yatri' },
+  { id: 'uber', label: 'Uber', short: 'Uber', bg: '#000', fg: '#fff' },
+  { id: 'ola', label: 'Ola', short: 'Ola', bg: '#1C8F3C', fg: '#fff' },
+  { id: 'rapido', label: 'Rapido', short: 'R', bg: '#FECE00', fg: '#111' },
+  { id: 'nammayatri', label: 'Namma Yatri', short: 'NY', bg: '#5B21B6', fg: '#fff' },
 ];
+
+const THEMES = [
+  { id: 'system', label: 'System', icon: '💻' },
+  { id: 'light', label: 'Light', icon: '☀️' },
+  { id: 'dark', label: 'Dark', icon: '🌙' },
+];
+
+const fmtINR = n => '₹' + Math.round(n).toLocaleString('en-IN');
+
+function initials(name, email) {
+  const src = (name || email || '?').trim();
+  const parts = src.split(/[\s@._]+/).filter(Boolean);
+  return ((parts[0]?.[0] || '?') + (parts[1]?.[0] || '')).toUpperCase();
+}
 
 export default function ProfilePage() {
   const { user, userData, refreshUserData } = useAuth();
@@ -27,11 +32,18 @@ export default function ProfilePage() {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [homeState, setHomeState] = useState('');
   const [preferredProviders, setPreferredProviders] = useState(['uber', 'ola', 'rapido', 'nammayatri']);
-  const [rideCounts, setRideCounts] = useState({});
+  const [stats, setStats] = useState(null); // { taken, spent, perProvider, more }
+  const [theme, setTheme] = useState('system');
+  const [photoFailed, setPhotoFailed] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setTheme(getThemePref());
+    return onThemeChange(pref => setTheme(pref));
+  }, []);
 
   // Pre-fill form from userData
   useEffect(() => {
@@ -43,7 +55,7 @@ export default function ProfilePage() {
     }
   }, [userData]);
 
-  // Fetch ride counts per provider (client-side aggregation)
+  // Ride stats from the most recent 50 rides (client-side aggregation)
   useEffect(() => {
     if (!user) return;
     (async () => {
@@ -53,19 +65,18 @@ export default function ProfilePage() {
           headers: { Authorization: `Bearer ${token}` },
         });
         const data = await res.json();
-        const counts = {};
+        const perProvider = {};
+        let taken = 0;
+        let spent = 0;
         (data.rides || []).forEach(r => {
-          if (r.provider) counts[r.provider] = (counts[r.provider] || 0) + 1;
+          if (r.status !== 'completed') return;
+          taken += 1;
+          spent += r.actualFare || r.fareRaw || 0;
+          if (r.provider) perProvider[r.provider] = (perProvider[r.provider] || 0) + 1;
         });
-        // Mark providers with more rides pending if truncated
-        if (data.hasMore) {
-          ALL_PROVIDERS.forEach(p => {
-            if (counts[p.id] > 0) counts[p.id] = `${counts[p.id]}+`;
-          });
-        }
-        setRideCounts(counts);
+        setStats({ taken, spent, perProvider, more: Boolean(data.hasMore) });
       } catch {
-        // counts stay empty — non-critical
+        setStats({ taken: 0, spent: 0, perProvider: {}, more: false });
       }
     })();
   }, [user]);
@@ -114,6 +125,10 @@ export default function ProfilePage() {
     }
   };
 
+  const topProvider = stats && Object.entries(stats.perProvider).sort((a, b) => b[1] - a[1])[0];
+  const topLabel = topProvider ? ALL_PROVIDERS.find(p => p.id === topProvider[0])?.label : null;
+  const photo = user?.photoURL || userData?.photoURL;
+
   return (
     <div className="profile-page">
       <header className="dash-header">
@@ -125,97 +140,151 @@ export default function ProfilePage() {
       </header>
 
       <main className="profile-main">
-        <h1 className="profile-title">Your Profile</h1>
+        {/* ── Hero ── */}
+        <section className="profile-hero">
+          <div className="profile-hero__avatar">
+            {photo && !photoFailed
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={photo} alt="" referrerPolicy="no-referrer" onError={() => setPhotoFailed(true)} />
+              : <span>{initials(displayName, user?.email)}</span>}
+          </div>
+          <div className="profile-hero__who">
+            <h1 className="profile-hero__name">{displayName || 'Your profile'}</h1>
+            <p className="profile-hero__email">{user?.email}</p>
+            {homeState && <span className="profile-hero__state">📍 {homeState}</span>}
+          </div>
+          <div className="profile-stats">
+            <div className="profile-stat">
+              <span className="profile-stat__value">{stats ? `${stats.taken}${stats.more ? '+' : ''}` : '—'}</span>
+              <span className="profile-stat__label">Rides taken</span>
+            </div>
+            <div className="profile-stat">
+              <span className="profile-stat__value">{stats ? fmtINR(stats.spent) : '—'}</span>
+              <span className="profile-stat__label">Spent</span>
+            </div>
+            <div className="profile-stat">
+              <span className="profile-stat__value">{topLabel || '—'}</span>
+              <span className="profile-stat__label">Most used</span>
+            </div>
+          </div>
+        </section>
 
         {error && <div className="auth-error">{error}</div>}
 
         <form onSubmit={handleSave} className="profile-form">
           {/* ── Basic info ── */}
           <section className="profile-section">
-            <h2 className="profile-section-title">Account Info</h2>
+            <h2 className="profile-section-title">Account</h2>
 
-            <div className="auth-field">
-              <label htmlFor="prof-name">Full Name</label>
-              <input
-                id="prof-name"
-                type="text"
-                value={displayName}
-                onChange={e => setDisplayName(e.target.value)}
-                required
-              />
-            </div>
+            <div className="profile-grid">
+              <div className="auth-field">
+                <label htmlFor="prof-name">Full name</label>
+                <input
+                  id="prof-name"
+                  type="text"
+                  value={displayName}
+                  onChange={e => setDisplayName(e.target.value)}
+                  required
+                />
+              </div>
 
-            <div className="auth-field">
-              <label htmlFor="prof-email">Email <span className="profile-readonly">(read-only)</span></label>
-              <input
-                id="prof-email"
-                type="email"
-                value={user?.email || ''}
-                disabled
-                className="auth-input--disabled"
-              />
-            </div>
+              <div className="auth-field">
+                <label htmlFor="prof-phone">Phone number</label>
+                <input
+                  id="prof-phone"
+                  type="tel"
+                  value={phoneNumber}
+                  onChange={e => setPhoneNumber(e.target.value)}
+                  placeholder="+91 98765 43210"
+                />
+              </div>
 
-            <div className="auth-field">
-              <label htmlFor="prof-phone">Phone Number</label>
-              <input
-                id="prof-phone"
-                type="tel"
-                value={phoneNumber}
-                onChange={e => setPhoneNumber(e.target.value)}
-                placeholder="+91 98765 43210"
-              />
-            </div>
+              <div className="auth-field">
+                <label htmlFor="prof-email">Email <span className="profile-readonly">(can&apos;t be changed)</span></label>
+                <input
+                  id="prof-email"
+                  type="email"
+                  value={user?.email || ''}
+                  disabled
+                  className="auth-input--disabled"
+                />
+              </div>
 
-            <div className="auth-field">
-              <label htmlFor="prof-state">Home State</label>
-              <select
-                id="prof-state"
-                value={homeState}
-                onChange={e => setHomeState(e.target.value)}
-                className="auth-select"
-              >
-                <option value="">— Select a state —</option>
-                {INDIAN_STATES.map(s => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
+              <div className="auth-field">
+                <label htmlFor="prof-state">Home state</label>
+                <select
+                  id="prof-state"
+                  value={homeState}
+                  onChange={e => setHomeState(e.target.value)}
+                  className="auth-select"
+                >
+                  <option value="">— Select a state —</option>
+                  {INDIAN_STATES.map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
             </div>
           </section>
 
           {/* ── Preferred providers ── */}
           <section className="profile-section">
-            <h2 className="profile-section-title">Preferred Providers</h2>
-            <p className="profile-hint">Only selected providers will appear in search results.</p>
+            <h2 className="profile-section-title">Providers</h2>
+            <p className="profile-hint">Only the providers you switch on appear in search results.</p>
             <div className="profile-toggles">
               {ALL_PROVIDERS.map(p => {
                 const active = preferredProviders.includes(p.id);
+                const count = stats?.perProvider?.[p.id];
                 return (
-                  <div key={p.id} className="profile-toggle-row">
+                  <label key={p.id} className={`profile-toggle-row${active ? ' profile-toggle-row--on' : ''}`}>
+                    <span className="profile-provider-logo" style={{ background: p.bg, color: p.fg }}>{p.short}</span>
                     <div className="profile-toggle-info">
                       <span className="profile-toggle-label">{p.label}</span>
                       <span className="profile-toggle-count">
-                        {rideCounts[p.id] !== undefined ? `${rideCounts[p.id]} rides` : '—'}
+                        {count ? `${count} ride${count === 1 ? '' : 's'} taken` : 'No rides yet'}
                       </span>
                     </div>
                     <button
                       type="button"
                       role="switch"
                       aria-checked={active}
+                      aria-label={`Show ${p.label}`}
                       className={`toggle-switch${active ? ' toggle-switch--on' : ''}`}
                       onClick={() => toggleProvider(p.id)}
                     >
                       <span className="toggle-switch__thumb" />
                     </button>
-                  </div>
+                  </label>
                 );
               })}
             </div>
           </section>
 
-          <button type="submit" className="auth-btn-primary" disabled={saving}>
-            {saving ? 'Saving…' : 'Save Changes'}
-          </button>
+          {/* ── Appearance ── */}
+          <section className="profile-section">
+            <h2 className="profile-section-title">Appearance</h2>
+            <p className="profile-hint">Saved on this device. Changes right away.</p>
+            <div className="seg" role="radiogroup" aria-label="Theme" data-active={theme}>
+              {THEMES.map(t => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === t.id}
+                  className={`seg__btn${theme === t.id ? ' seg__btn--on' : ''}`}
+                  onClick={() => setThemePref(t.id)}
+                >
+                  <span aria-hidden="true">{t.icon}</span> {t.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <div className="profile-savebar">
+            <button type="submit" className="auth-btn-primary" disabled={saving}>
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
         </form>
       </main>
 
